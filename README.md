@@ -97,6 +97,13 @@ After 10,000 lines the hook sends `@lines_stopped` and tells the debugger to sto
 The hook tracks only local variables.
 A change made on the last line of a `procedure` that has no `return` isn't sent, because the debugger doesn't call the hook when a procedure ends.
 
+`hooks/stdout.prg` adds `programs.stdout_per_line`.
+It replaces `QOut` and `QQOut`, which `?` and `??` call, and `OutStd`.
+Each sends the text it would print as `@stdout_written`, with the line of `main.prg` that called it, in place of printing it.
+The text is formatted as Harbour formats it, so `? "Total", 6` sends a new line, then `Total` and the number in a field of 10 characters.
+A print from the world's library is sent with no line.
+Other writes to the screen, such as `DevOut()` and `@ ... SAY`, still go to stdout.
+
 `./bin/run-program-tests.sh` builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
 [test-runners]: https://github.com/exercism/docs/tree/main/building/tooling/test-runners
