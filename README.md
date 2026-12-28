@@ -62,16 +62,40 @@ A caller that runs one program several times builds it once, so building and run
 Both need the `harbour` compiler and `hbrun` on the `PATH`.
 The Dockerfile installs neither yet, so the scripts work in an image once Harbour is added to it.
 
-`./bin/build-program.sh <program-dir>` compiles `main.prg` and the folder's other `.prg` files into one portable object, and leaves it in the folder as `program.hrb`.
-The program starts at the first procedure or statement in `main.prg`.
+`./bin/build-program.sh <program-dir>` first compiles `main.prg` and the folder's other `.prg` files together, as one program, to check them.
 The script's error output and exit code are the compiler's, so a program that doesn't compile gives an exit code other than 0 and an error such as `main.prg(3) Error E0020`.
+`main.prg` comes last in that check, so if it defines a function the library already has, such as `Move`, the error names its line in `main.prg`.
+The script then compiles `main.prg` on its own into `main.hrb`, and the other files into `lib.hrb`.
+It also compiles `program-support/launcher.prg` and each hook in `program-support/hooks/`, and leaves all of them in the folder.
 
-`./bin/run-program.sh <program-dir>` runs that program once with `hbrun`.
+`./bin/run-program.sh <program-dir>` runs that program once with `hbrun --hb:debug launcher.hrb`.
+The launcher loads each hook, then `lib.hrb`, then `main.hrb`, and runs `main.hrb`, which starts at its first procedure or statement.
+It loads `main.hrb` with lazy binding, so a call to a function that doesn't exist, such as `Mvoe()`, fails on its own line when it runs.
 The caller sets `INTEROP_CALLS` and `INTEROP_REPLIES` to the paths of two named pipes before it starts the script.
 The program inherits them, and its library uses them to send each call to the caller and read the reply.
 The program's output, error output and exit code are its own.
 
-`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's feature: `@launched`, then `programs.stdout`, separated by tabs.
+`bin/build-program.sh` and `bin/run-program.sh` each start by sending one line on the calls pipe, which names the runner's features: `@launched`, then `programs.stdout` and each hook's feature, separated by tabs.
+`bin/send-features.sh` writes that line.
+Each hook names its feature on a line that starts `// Feature: `.
+
+### Hooks
+
+A hook is a `.prg` file in `program-support/hooks/`.
+The launcher loads it with `HB_HRB_BIND_OVERLOAD`, so its functions replace any that already exist.
+It can send events with `WorldsSend()` and `WorldsEscape()`, which the launcher defines.
+
+`hooks/lines.prg` adds `programs.executed_lines`.
+`main.hrb` is compiled with `-b`, so `hbrun`'s debugger calls `__dbgEntry` before each of its lines, and no line of the library.
+The hook replaces `__dbgEntry`.
+At each line it sends `@line_started`, and before that a `@variable_changed` for each local variable of the current call whose value has changed since the line before.
+A value is written as `hb_ValToExp()` writes it, such as `{5, 6}` or `"abc"`.
+A function's parameters are sent on its first line, and a change made by a called function's result is sent with the line that called it, after the function's lines.
+The debugger gives names in capitals, so the hook uses the spelling of each name's first use in `main.prg`.
+After 10,000 lines the hook sends `@lines_stopped` and tells the debugger to stop calling it.
+
+The hook tracks only local variables.
+A change made on the last line of a `procedure` that has no `return` isn't sent, because the debugger doesn't call the hook when a procedure ends.
 
 `./bin/run-program-tests.sh` builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
