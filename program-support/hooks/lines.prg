@@ -37,7 +37,7 @@ static procedure OnLine(aTop)
    local cFunction := aTop[HB_DBG_CS_FUNCTION]
    local nBase := __dbgProcLevel()
    local aFrame, aVar, cName, cValue, hValues
-   local cEvents := ""
+   local cEvents := "", lNew := .F.
 
    // Frames deeper than this one have returned.
    do while Len(s_frames) > 0 .and. ATail(s_frames)[1] > nLevel
@@ -49,7 +49,8 @@ static procedure OnLine(aTop)
       ASize(s_frames, Len(s_frames) - 1)
    endif
    if Len(s_frames) == 0 .or. ATail(s_frames)[1] < nLevel
-      // A new call reports its parameters on its first line.
+      // A new call sends its parameters after its first line has started, so the line is one step.
+      lNew := .T.
       AAdd(s_frames, { nLevel, cFunction, nLine, { => } })
    endif
    aFrame := ATail(s_frames)
@@ -73,7 +74,11 @@ static procedure OnLine(aTop)
          WorldsEscape(WorldsSpelling(cName)) + Chr(9) + WorldsEscape(cValue) + Chr(10)
    next
    aFrame[3] := nLine
-   WorldsSend(cEvents + "@line_started" + Chr(9) + hb_ntos(nLine) + Chr(10))
+   if lNew
+      WorldsSend("@line_started" + Chr(9) + hb_ntos(nLine) + Chr(10) + cEvents)
+   else
+      WorldsSend(cEvents + "@line_started" + Chr(9) + hb_ntos(nLine) + Chr(10))
+   endif
 return
 
 // Gives the student's spelling of a name, such as Double for DOUBLE.
