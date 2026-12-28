@@ -43,7 +43,15 @@ compile() {
     ls | grep '\.prg$' | grep -vx main.prg
     echo main.prg
 } > check.clp
-compile @check.clp -s || exit $?
+compile @check.clp -s 2> check-errors.txt
+check_exit_code=$?
+cat check-errors.txt >&2
+if [ "${check_exit_code}" -ne 0 ]; then
+    if [ -n "${INTEROP_CALLS:-}" ]; then
+        "${support_dir}/../bin/send-compile-errors.sh" check-errors.txt >&9
+    fi
+    exit "${check_exit_code}"
+fi
 
 # The student's code is compiled on its own with -b, so the debugger sees its lines and no others.
 compile main.prg -gh -b -omain.hrb || exit $?
