@@ -21,8 +21,10 @@ fi
 
 support_dir="$(cd "$(dirname "$0")/../program-support" && pwd)"
 
+# The build keeps one end of the calls pipe open, so the caller reads every line it sends as one stream.
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    "$(dirname "$0")/send-features.sh" > "${INTEROP_CALLS}"
+    exec 9> "${INTEROP_CALLS}"
+    "$(dirname "$0")/send-features.sh" >&9
 fi
 
 cd "$1" || exit 1

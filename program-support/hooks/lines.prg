@@ -70,11 +70,15 @@ static procedure OnLine(aTop)
       endif
       hValues[cName] := cValue
       cEvents += "@variable_changed" + Chr(9) + hb_ntos(aFrame[3]) + Chr(9) + ;
-         WorldsEscape(hb_HGetDef(s_spellings, cName, cName)) + Chr(9) + WorldsEscape(cValue) + Chr(10)
+         WorldsEscape(WorldsSpelling(cName)) + Chr(9) + WorldsEscape(cValue) + Chr(10)
    next
    aFrame[3] := nLine
    WorldsSend(cEvents + "@line_started" + Chr(9) + hb_ntos(nLine) + Chr(10))
 return
+
+// Gives the student's spelling of a name, such as Double for DOUBLE.
+function WorldsSpelling(cName)
+return hb_HGetDef(s_spellings, Upper(cName), cName)
 
 // Finds the student's spelling of each name and the lines that start with return.
 // It skips comments and strings.
