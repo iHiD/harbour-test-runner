@@ -11,8 +11,9 @@ procedure WorldsLaunch()
    local aFile, hMain
 
    // A hook replaces functions that already exist, such as __dbgEntry.
+   // Lazy binding lets one hook call a function from a hook loaded after it.
    for each aFile in ASort(Directory("hook-*.hrb"), , , {|a, b| a[1] < b[1]})
-      AAdd(s_handles, hb_hrbLoad(HB_HRB_BIND_OVERLOAD, aFile[1]))
+      AAdd(s_handles, hb_hrbLoad(hb_bitOr(HB_HRB_BIND_OVERLOAD, HB_HRB_BIND_LAZY), aFile[1]))
    next
    AAdd(s_handles, hb_hrbLoad("lib.hrb"))
 
