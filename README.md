@@ -107,6 +107,13 @@ If the program doesn't compile, `bin/send-compile-errors.sh` turns the check's e
 An error about the program's structure, such as `E0020` or an `ENDIF` with no `IF`, is of the kind `syntax`, and the compiler's later errors are left out, because the first one often causes them.
 Every other error is of the kind `compile`.
 
+`hooks/stdout.prg` adds `programs.stdout_per_line`.
+It replaces `QOut` and `QQOut`, which `?` and `??` call, and `OutStd`.
+Each sends the text it would print as `@stdout_written`, with the line of `main.prg` that called it, in place of printing it.
+The text is formatted as Harbour formats it, so `? "Total", 6` sends a new line, then `Total` and the number in a field of 10 characters.
+A print from the world's library is sent with no line.
+Other writes to the screen, such as `DevOut()` and `@ ... SAY`, still go to stdout.
+
 `./bin/run-program-tests.sh` builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
 [test-runners]: https://github.com/exercism/docs/tree/main/building/tooling/test-runners
