@@ -97,6 +97,16 @@ After 10,000 lines the hook sends `@lines_stopped` and tells the debugger to sto
 The hook tracks only local variables.
 A change made on the last line of a `procedure` that has no `return` isn't sent, because the debugger doesn't call the hook when a procedure ends.
 
+`hooks/errors.prg` adds `programs.structured_errors`.
+It sets the error block, and when the program raises an error it sends `@error_raised` of the kind `runtime`, with the line, the type (such as `BASE/1132`) and the message.
+It then sends `@error_frame_added` for each frame in `main.prg`, innermost first, writes the error to stderr as Harbour's own handler does, and stops the program with exit code 1.
+A division by zero still gives 0, as it does with Harbour's own handler.
+If the student's code sets its own error block, that block is used.
+
+If the program doesn't compile, `bin/send-compile-errors.sh` turns the check's errors into `@error_raised` events, with the line, the code (such as `E0020`), the message, `file` and `raw`.
+An error about the program's structure, such as `E0020` or an `ENDIF` with no `IF`, is of the kind `syntax`, and the compiler's later errors are left out, because the first one often causes them.
+Every other error is of the kind `compile`.
+
 `./bin/run-program-tests.sh` builds and runs the programs in `program-tests/` with a stand-in for the caller.
 
 [test-runners]: https://github.com/exercism/docs/tree/main/building/tooling/test-runners
