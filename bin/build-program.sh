@@ -7,7 +7,8 @@
 # $1: path to the folder that holds the program
 
 # Output:
-# Writes program.hrb to the folder, for bin/run-program.sh to run.
+# Writes main.hrb, lib.hrb, launcher.hrb and one hook-<name>.hrb for each hook
+# to the folder, for bin/run-program.sh to run.
 # The exit code is the compiler's.
 
 # Example:
@@ -18,19 +19,39 @@ if [ -z "$1" ]; then
     exit 1
 fi
 
+support_dir="$(cd "$(dirname "$0")/../program-support" && pwd)"
+
+# The build keeps one end of the calls pipe open, so the caller reads every line it sends as one stream.
 if [ -n "${INTEROP_CALLS:-}" ]; then
-    printf '@launched\tprograms.stdout\n' > "${INTEROP_CALLS}"
+    exec 9> "${INTEROP_CALLS}"
+    "$(dirname "$0")/send-features.sh" >&9
 fi
 
 cd "$1" || exit 1
 
-# The compiler takes a list of files and builds them into one portable object, starting with main.prg
-{
-    echo main.prg
-    ls | grep '\.prg$' | grep -vx main.prg
-} > program.clp
-
 include_dir="$(dirname "$(command -v harbour)")/../include/harbour"
 
-# The compiler writes its progress to stdout, and its errors and warnings to stderr
-harbour @program.clp -gh -n2 -q0 -i"${include_dir}" -oprogram.hrb > /dev/null
+# The compiler writes its progress to stdout, and its errors and warnings to stderr.
+compile() {
+    harbour "$@" -n2 -q0 -i"${include_dir}" > /dev/null
+}
+
+# This checks every file together, as one program, and generates no code.
+# It reports a function that the student's code defines again, such as Move,
+# on its line in main.prg, because main.prg comes last.
+{
+    ls | grep '\.prg$' | grep -vx main.prg
+    echo main.prg
+} > check.clp
+compile @check.clp -s || exit $?
+
+# The student's code is compiled on its own with -b, so the debugger sees its lines and no others.
+compile main.prg -gh -b -omain.hrb || exit $?
+
+ls | grep '\.prg$' | grep -vx main.prg > lib.clp
+compile @lib.clp -gh -olib.hrb || exit $?
+
+compile "${support_dir}/launcher.prg" -gh -olauncher.hrb || exit $?
+for hook in "${support_dir}"/hooks/*.prg; do
+    compile "${hook}" -gh -o"hook-$(basename "${hook}" .prg).hrb" || exit $?
+done

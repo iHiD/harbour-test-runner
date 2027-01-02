@@ -15,10 +15,14 @@ exit_code=0
 work_dir=$(mktemp -d)
 
 # Copies a program's folder to a place the build can write to, and builds it.
+# A folder with only main.prg gets the maze's interop layer and library.
 # $1: program folder
 build_program() {
     if [ -d "${work_dir}/program" ]; then rm -r "${work_dir}/program"; fi
     cp -r "$1" "${work_dir}/program"
+    if [ "$1" != program-tests/does-not-compile ] && [ ! -e "${work_dir}/program/maze.prg" ]; then
+        cp program-tests/maze/interop.prg program-tests/maze/maze.prg "${work_dir}/program/"
+    fi
     bin/build-program.sh "${work_dir}/program" > "${work_dir}/build-output" 2> "${work_dir}/build-errors"
     build_exit_code=$?
 }
@@ -51,8 +55,13 @@ run_program() {
 
     wait "${program}"
     program_exit_code=$?
-    kill "${caller}" 2> /dev/null
+    # The caller reads the calls pipe until the program has closed it.
+    # If the program never opened the replies pipe, this opens it, so the caller can start reading.
+    : < "${work_dir}/replies" &
+    opener=$!
     wait "${caller}" 2> /dev/null
+    kill "${opener}" 2> /dev/null
+    wait "${opener}" 2> /dev/null
 }
 
 check() {
@@ -70,7 +79,8 @@ check "maze: build output" "$(cat "${work_dir}/build-output")" ""
 echo "maze: every call gets ok"
 run_program 'ok'
 check "maze: exit code" "${program_exit_code}" 0
-check "maze: calls" "$(cat "${work_dir}/received")" "$(cat program-tests/maze/expected_calls.txt)"
+check "maze: features" "$(head -n 1 "${work_dir}/received")" "$(bin/send-features.sh)"
+check "maze: calls" "$(grep -v '^@' "${work_dir}/received")" "$(cat program-tests/maze/expected_calls.txt)"
 check "maze: output" "$(tr -d '\n' < "${work_dir}/output")" "StartingFinished"
 
 echo "maze: a call gets an error"
@@ -89,6 +99,40 @@ check "does-not-compile: build exit code" "${build_exit_code}" 1
 if ! grep -q 'main\.prg(3) Error' "${work_dir}/build-errors"; then
     echo "does-not-compile: expected an error on main.prg(3), got:"
     cat "${work_dir}/build-errors"
+    exit_code=1
+fi
+
+echo "lines: every line and every change to a local variable"
+build_program program-tests/lines
+run_program 'ok'
+check "lines: exit code" "${program_exit_code}" 0
+check "lines: calls" "$(grep -v '^@launched' "${work_dir}/received")" "$(cat program-tests/lines/expected_calls.txt)"
+
+echo "long-loop: lines stop after 10,000"
+build_program program-tests/long-loop
+run_program 'ok'
+check "long-loop: exit code" "${program_exit_code}" 0
+check "long-loop: lines" "$(grep -c '^@line_started' "${work_dir}/received")" 10000
+check "long-loop: lines stopped" "$(grep '^@lines_stopped' "${work_dir}/received")" "$(printf '@lines_stopped\t4')"
+check "long-loop: last call" "$(tail -n 1 "${work_dir}/received")" "$(printf 'move\t6')"
+
+echo "redefines-move: the error names the student's line"
+build_program program-tests/redefines-move
+check "redefines-move: build exit code" "${build_exit_code}" 1
+if ! grep -q "main\.prg(5) Error E0002  Redefinition of procedure or function 'MOVE'" "${work_dir}/build-errors"; then
+    echo "redefines-move: expected an error on main.prg(5), got:"
+    cat "${work_dir}/build-errors"
+    exit_code=1
+fi
+
+echo "unknown-function: the error names its line"
+build_program program-tests/unknown-function
+run_program 'ok'
+check "unknown-function: exit code" "${program_exit_code}" 1
+check "unknown-function: last line" "$(tail -n 1 "${work_dir}/received")" "$(printf '@line_started\t3')"
+if ! grep -q 'Called from MAIN(3)' "${work_dir}/output"; then
+    echo "unknown-function: expected the error on MAIN(3), got:"
+    cat "${work_dir}/output"
     exit_code=1
 fi
 

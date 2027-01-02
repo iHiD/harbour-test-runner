@@ -22,9 +22,10 @@ fi
 # the pipe until it closes also reads the program's calls.
 if [ -n "${INTEROP_CALLS:-}" ]; then
     exec 9> "${INTEROP_CALLS}"
-    printf '@launched\tprograms.stdout\n' >&9
+    "$(dirname "$0")/send-features.sh" >&9
 fi
 
 cd "$1" || exit 1
 
-exec hbrun program.hrb
+# --hb:debug keeps the debugger's access to local variables, which the line hook reads.
+exec hbrun --hb:debug launcher.hrb
