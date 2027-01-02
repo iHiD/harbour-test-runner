@@ -42,7 +42,7 @@ run_program() {
     (
         exec 3< "${work_dir}/calls" 4> "${work_dir}/replies"
         while IFS= read -r call <&3; do
-            echo "${call}" >> "${work_dir}/received"
+            printf '%s\n' "${call}" >> "${work_dir}/received"
             case "${call}" in @*) continue ;; esac
             case "${call}" in
                 program_started*) printf 'ok\n' >&4 ;;
@@ -81,7 +81,8 @@ run_program 'ok'
 check "maze: exit code" "${program_exit_code}" 0
 check "maze: features" "$(head -n 1 "${work_dir}/received")" "$(bin/send-features.sh)"
 check "maze: calls" "$(grep -v '^@' "${work_dir}/received")" "$(cat program-tests/maze/expected_calls.txt)"
-check "maze: output" "$(tr -d '\n' < "${work_dir}/output")" "StartingFinished"
+check "maze: output" "$(cat "${work_dir}/output")" ""
+check "maze: prints" "$(grep '^@stdout_written' "${work_dir}/received")" "$(printf '@stdout_written\t2\t\\nStarting\n@stdout_written\t8\t\\nFinished')"
 
 echo "maze: a call gets an error"
 run_program 'error\tYou walked into a wall.'
@@ -101,6 +102,13 @@ if ! grep -q 'main\.prg(3) Error' "${work_dir}/build-errors"; then
     cat "${work_dir}/build-errors"
     exit_code=1
 fi
+
+echo "prints: each print with its line"
+build_program program-tests/prints
+run_program 'ok'
+check "prints: exit code" "${program_exit_code}" 0
+check "prints: output" "$(cat "${work_dir}/output")" ""
+check "prints: prints" "$(grep '^@stdout_written' "${work_dir}/received")" "$(cat program-tests/prints/expected_prints.txt)"
 
 echo "lines: every line and every change to a local variable"
 build_program program-tests/lines

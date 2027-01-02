@@ -1,0 +1,7 @@
+@stdout_written	3	\nStarting
+@stdout_written	4	on one line          3
+@stdout_written	12	\nHello Ada
+@stdout_written	6	tab\tand \\ backslash
+@stdout_written	7	\n        10
+@stdout_written	7	\n        20
+@stdout_written	8	\n.T. NIL 
